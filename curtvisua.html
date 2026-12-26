@@ -579,27 +579,61 @@
     line-height: 1.3;
   }
   #helpBtn {
-    position: sticky;
-    top: 0;
-    z-index: 2;
     display: flex;
+    flex-shrink: 0;
     align-items: center;
-    gap: 10px;
-    padding: 9px 16px;
+    gap: 5px;
+    padding: 0;
     border: 0;
-    border-bottom: 1px solid var(--border);
     background: var(--panel);
     color: #765645;
-    font: 500 15px 'Jost', sans-serif;
+    font: 500 13px 'Jost', sans-serif;
     cursor: pointer;
   }
   #helpBtn span {
     border: 2px solid var(--accent);
     border-radius: 50%;
-    width: 34px;
-    font: bold 23px/30px Arial, sans-serif;
+    width: 30px;
+    font: bold 20px/26px Arial, sans-serif;
   }
   #helpBtn:hover span { background: var(--accent); color: white; }
+  @media (max-width: 1519px) {
+    header { gap: 5px; padding-inline: 8px; }
+    .header-sep { margin: 0; }
+    .h-tool-btn, .br-dropdown-btn { padding-inline: 7px; }
+  }
+  @media (max-width: 1359px) {
+    #helpBtn small { display: none; }
+    .header-sep { display: none; }
+    .h-tool-btn, .br-dropdown-btn { padding-inline: 4px; }
+  }
+  @media (max-width: 1219px) {
+    header { gap: 3px; padding-inline: 5px; }
+    .br-dropdown-btn { white-space: normal; width: 113px; gap: 3px; }
+    header .project-btn { white-space: normal; width: 84px; justify-content: center; }
+  }
+  @media (max-width: 1069px) {
+    header .h-tool-btn, .br-dropdown-btn { padding-inline: 3px; }
+    .eraser-size-header { gap: 2px; }
+  }
+  #helpBtn small { font-size: inherit; }
+  /* На невысоких экранах сохраняем все оттенки и освобождаем место для действий. */
+  @media (max-height: 949px) {
+    .panel-right .palette { grid-template-columns: repeat(6, 1fr); gap: 5px; }
+    .panel-right .section { padding-block: 10px; }
+    .panel-right .section-label { margin-bottom: 8px; }
+    .panel-right .btn { padding-block: 7px; }
+  }
+  @media (max-height: 819px) {
+    .panel-right .palette { grid-template-columns: repeat(7, 1fr); gap: 4px; }
+    .panel-right .section { padding-block: 8px; }
+    .panel-right .btn { padding-block: 6px; }
+  }
+  @media (max-height: 729px) {
+    .panel-right .palette { grid-template-columns: repeat(8, 1fr); }
+    .panel-right .section-label { margin-bottom: 5px; }
+    .panel-right .btn { padding-block: 5px; }
+  }
   #helpDialog {
     margin: auto;
     width: min(660px, 94vw);
@@ -766,8 +800,8 @@
       </div>
     </div>
     <div class="header-sep"></div>
-    <button class="h-tool-btn" style="flex-shrink:0;" onclick="saveProject()" title="Сохранить проект">🗂 Сохранить проект</button>
-    <button class="h-tool-btn" style="flex-shrink:0;" onclick="document.getElementById('projectInput').click()" title="Открыть проект">📂 Открыть проект</button>
+    <button class="h-tool-btn project-btn" onclick="saveProject()" title="Сохранить проект">🗂 Сохранить проект</button>
+    <button class="h-tool-btn project-btn" onclick="document.getElementById('projectInput').click()" title="Открыть проект">📂 Открыть проект</button>
     <div class="header-sep"></div>
 
     <!-- Инструменты -->
@@ -800,6 +834,9 @@
 
     <!-- Очистить справа -->
     <button class="h-tool-btn" style="border-color:#d4a5a5;color:#b85c5c;flex-shrink:0;" onclick="clearAll()">✕ Очистить</button>
+    <button id="helpBtn" onclick="openHelp()" title="Как пользоваться визуализатором" aria-label="Справка" aria-haspopup="dialog">
+      <span aria-hidden="true">?</span><small>Справка</small>
+    </button>
   </header>
 
   <!-- LEFT PANEL -->
@@ -832,9 +869,6 @@
 
   <!-- RIGHT PANEL -->
   <div class="panel-right">
-    <button id="helpBtn" onclick="openHelp()" title="Как пользоваться визуализатором" aria-haspopup="dialog">
-      <span aria-hidden="true">?</span> Справка
-    </button>
 
     <div class="section">
       <div class="section-label">Цвет шторы</div>
