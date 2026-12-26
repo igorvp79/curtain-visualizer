@@ -559,16 +559,39 @@
     border: 0;
     border-radius: 16px;
     color: var(--text);
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    touch-action: pan-y;
+    overflow: hidden;
     font-size: 15px;
     line-height: 1.4;
   }
+  #helpDialog[open] { display: flex; flex-direction: column; }
+  .help-body { position: relative; min-height: 0; display: flex; }
+  #helpText {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    scrollbar-width: none;
+    padding-right: 6px;
+  }
+  #helpText::-webkit-scrollbar { display: none; }
+  #helpTrack {
+    position: absolute;
+    inset: 9px 0 12px auto;
+    width: 22px;
+    touch-action: none;
+    cursor: pointer;
+  }
+  #helpTrack::before, #helpThumb {
+    position: absolute;
+    inset: 0 7px 0 auto;
+    width: 6px;
+    border-radius: 6px;
+    background: #e8dfd7;
+    content: "";
+  }
+  #helpThumb { bottom: auto; background: #876451; }
   #helpDialog::backdrop { background: rgba(44,36,22,.55); }
   #helpDialog header {
-    position: sticky;
-    top: 0;
+    flex-shrink: 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -803,6 +826,8 @@
     <h2 id="helpTitle">Как примерить шторы</h2>
     <button class="icon-btn" onclick="this.closest('dialog').close()" aria-label="Закрыть справку">✕</button>
   </header>
+  <div class="help-body">
+  <div id="helpText" tabindex="0">
   <section>
     <h3>1. Добавьте фото и шторы</h3>
     <p>Нажмите 📷, сделайте снимок или откройте фото из галереи. Нажмите «Выбрать шторы» и коснитесь модели.</p>
@@ -830,6 +855,9 @@
     <p>Нажмите 💾 и выберите «Скачать фотографию». На iPhone зажмите картинку и сохраните её в Фото.</p>
     <p>Для дальнейшего редактирования выберите «Сохранить проект». Позже нажмите 💾 → «Открыть проект» и выберите сохранённый файл.</p>
   </section>
+  </div>
+  <div id="helpTrack" aria-hidden="true"><div id="helpThumb"></div></div>
+  </div>
 </dialog>
 
 <dialog id="projectMenu" aria-label="Фото и проект">
@@ -1116,10 +1144,48 @@ const settingsBtn = document.getElementById('settingsBtn');
 const settingsPanel = document.getElementById('settingsPanel');
 const selectionActions = document.getElementById('selectionActions');
 
+const helpText = document.getElementById('helpText');
+const helpTrack = document.getElementById('helpTrack');
+const helpThumb = document.getElementById('helpThumb');
+
+function updateHelpScroll() {
+  const visible = helpText.clientHeight;
+  const total = helpText.scrollHeight;
+  helpTrack.hidden = total <= visible;
+  if (helpTrack.hidden) return;
+  const track = helpTrack.clientHeight;
+  const height = Math.min(track, Math.max(28, track * visible / total));
+  const progress = Math.max(0, Math.min(1, helpText.scrollTop / (total - visible)));
+  helpThumb.style.height = height + 'px';
+  helpThumb.style.transform = 'translateY(' + (track - height) * progress + 'px)';
+}
+
+helpText.addEventListener('scroll', updateHelpScroll, { passive: true });
+const helpResize = new ResizeObserver(updateHelpScroll);
+helpResize.observe(helpText);
+for (const section of helpText.children) helpResize.observe(section);
+
+let helpGrabOffset = 0;
+function dragHelpThumb(event) {
+  if (!helpTrack.hasPointerCapture(event.pointerId)) return;
+  const travel = helpTrack.clientHeight - helpThumb.offsetHeight;
+  if (travel <= 0) return;
+  const y = event.clientY - helpTrack.getBoundingClientRect().top - helpGrabOffset;
+  helpText.scrollTop = y / travel * (helpText.scrollHeight - helpText.clientHeight);
+}
+helpTrack.addEventListener('pointerdown', event => {
+  const thumb = helpThumb.getBoundingClientRect();
+  helpGrabOffset = event.clientY >= thumb.top && event.clientY <= thumb.bottom
+    ? event.clientY - thumb.top : thumb.height / 2;
+  helpTrack.setPointerCapture(event.pointerId);
+  dragHelpThumb(event);
+});
+helpTrack.addEventListener('pointermove', dragHelpThumb);
+
 function openHelp() {
-  const help = document.getElementById('helpDialog');
-  help.showModal();
-  help.scrollTop = 0;
+  document.getElementById('helpDialog').showModal();
+  helpText.scrollTop = 0;
+  updateHelpScroll();
 }
 
 function openProjectMenu() {
