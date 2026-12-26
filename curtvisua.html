@@ -324,15 +324,23 @@
 
   .custom-color-wrap {
     margin-top: 10px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
   }
-  .custom-color-wrap label {
-    font-size: 11px;
-    color: var(--muted);
-    flex: 1;
+  .custom-color-wrap label, #eyedropperBtn {
+    display: grid;
+    justify-items: center;
+    gap: 4px;
+    border: 0;
+    background: transparent;
+    font: 500 13px 'Jost', sans-serif;
+    color: var(--text);
+    cursor: pointer;
   }
+  #eyedropperBtn svg { padding: 4px; background: var(--bg); color: #765645; border-radius: 8px; }
+  #eyedropperBtn:hover svg { background: var(--accent); color: white; }
+  #customColor::-webkit-color-swatch-wrapper { padding: 0; }
+  #customColor::-webkit-color-swatch { border: none; border-radius: 50%; }
   input[type="color"] {
     width: 32px;
     height: 32px;
@@ -570,6 +578,83 @@
     margin-top: 3px;
     line-height: 1.3;
   }
+  #helpBtn {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 16px;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+    color: #765645;
+    font: 500 15px 'Jost', sans-serif;
+    cursor: pointer;
+  }
+  #helpBtn span {
+    border: 2px solid var(--accent);
+    border-radius: 50%;
+    width: 34px;
+    font: bold 23px/30px Arial, sans-serif;
+  }
+  #helpBtn:hover span { background: var(--accent); color: white; }
+  #helpDialog {
+    margin: auto;
+    width: min(660px, 94vw);
+    max-height: 86vh;
+    border: 0;
+    border-radius: 16px;
+    box-shadow: 0 12px 50px #2c241640;
+    color: var(--text);
+    overflow: hidden;
+    font: 16px/1.45 'Jost', sans-serif;
+  }
+  #helpDialog[open] { display: flex; flex-direction: column; }
+  #helpDialog::backdrop { background: rgba(44,36,22,.55); }
+  .help-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--border);
+  }
+  .help-heading h2 { font: 500 28px 'Cormorant Garamond', Georgia, serif; }
+  .help-heading p { font-size: 14px; color: #765645; }
+  .help-heading button {
+    width: 38px;
+    height: 38px;
+    background: var(--bg);
+    border: 0;
+    border-radius: 50%;
+    color: var(--text);
+    font-size: 26px;
+    cursor: pointer;
+  }
+  .help-heading button:hover { color: white; background: var(--accent); }
+  #helpText {
+    overflow-y: scroll;
+    overscroll-behavior: contain;
+    scrollbar-color: var(--accent) var(--bg);
+    padding: 0 26px;
+  }
+  #helpText section { padding: 16px 0; border-bottom: 1px solid var(--border); }
+  #helpText h3 { font-size: 18px; font-weight: 500; color: #765645; }
+  #helpText p, #helpText ul { margin-top: 7px; }
+  #helpText ul { padding-left: 21px; }
+  #helpText li + li { margin-top: 4px; }
+  #helpText strong { font-weight: 600; }
+  @supports selector(::-webkit-scrollbar) {
+    #helpText { scrollbar-color: auto; }
+    #helpText::-webkit-scrollbar { width: 14px; }
+    #helpText::-webkit-scrollbar-track { background: var(--bg); }
+    #helpText::-webkit-scrollbar-thumb {
+      background: var(--accent);
+      border: 3px solid var(--bg);
+      border-radius: 12px;
+    }
+  }
 </style>
 </head>
 <body>
@@ -580,7 +665,7 @@
     <button onclick="document.getElementById('welcomeOverlay').style.display='none'" aria-label="Закрыть"
       style="position:absolute;top:14px;right:16px;background:none;border:none;font-size:26px;line-height:1;color:#9e8e7e;cursor:pointer;padding:4px 8px;">×</button>
     <div style="font-family:'Cormorant Garamond',serif;font-size:26px;color:#8b6f5e;margin-bottom:4px;">Как нарисовать шторы на своём окне</div>
-    <div style="font-size:14px;color:#9e8e7e;margin-bottom:22px;">Всего 4 шага. Шторы расставляете вы сами — это не автоматика.</div>
+    <div style="font-size:14px;color:#765645;margin-bottom:22px;">Всего 4 шага. Подробную справку можно открыть кнопкой «?» вверху справа.</div>
 
     <div style="display:flex;gap:14px;margin-bottom:16px;">
       <div style="font-size:26px;flex-shrink:0;">📷</div>
@@ -747,18 +832,22 @@
 
   <!-- RIGHT PANEL -->
   <div class="panel-right">
+    <button id="helpBtn" onclick="openHelp()" title="Как пользоваться визуализатором" aria-haspopup="dialog">
+      <span aria-hidden="true">?</span> Справка
+    </button>
 
     <div class="section">
       <div class="section-label">Цвет шторы</div>
       <div class="palette" id="palette"></div>
       <div class="custom-color-wrap">
-        <label>Свой цвет</label>
-        <input type="color" id="customColor" value="#ffffff" oninput="applyColor(this.value, true)">
-        <button id="eyedropperBtn" onclick="pickColorFromScreen()" title="Пипетка — выбрать цвет из фото"
-          style="background:none;border:1.5px solid var(--border);border-radius:6px;width:32px;height:32px;cursor:pointer;font-size:16px;display:flex;align-items:center;justify-content:center;transition:border-color 0.2s;"
-          onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
-          🩸
+        <button id="eyedropperBtn" onclick="pickColorFromScreen()" title="Взять цвет с фотографии">
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M14 6l3-3a2.83 2.83 0 0 1 4 4l-3 3-4-4Z" fill="currentColor"/>
+            <path d="M12 5l7 7M13 7 4 16v2l-2 3 1 1 3-2h2l9-9M8 13h6"/>
+          </svg>
+          Пипетка
         </button>
+        <label><input type="color" id="customColor" value="#ffffff" oninput="applyColor(this.value, true)">Свой цвет</label>
       </div>
     </div>
 
@@ -794,6 +883,61 @@
   </div>
 
 </div>
+
+<dialog id="helpDialog" aria-labelledby="helpTitle">
+  <div class="help-heading">
+    <div>
+      <h2 id="helpTitle">Как примерить шторы</h2>
+      <p>Прокрутите текст колёсиком мыши, чтобы прочитать дальше.</p>
+    </div>
+    <button aria-label="Закрыть справку" onclick="this.closest('dialog').close()">×</button>
+  </div>
+  <div id="helpText" tabindex="0">
+    <section>
+      <h3>1. Добавьте фото комнаты</h3>
+      <p>Нажмите <strong>«Добавить фото комнаты»</strong> вверху слева. Если снимок на компьютере, нажмите «Выбрать файл» и откройте фотографию.</p>
+      <p>Если снимок на телефоне, выберите «С телефона по QR-коду». Наведите камеру телефона на код, откройте появившуюся ссылку и отправьте фото.</p>
+    </section>
+    <section>
+      <h3>2. Выберите штору и повесьте её на окно</h3>
+      <p>В каталоге слева нажмите, например, «Римские», затем нажмите на понравившуюся модель. Штора появится на фото.</p>
+      <p>Нажмите на штору. Вокруг неё появится рамка с квадратиками.</p>
+      <ul>
+        <li>Чтобы передвинуть штору, наведите стрелку на ткань, зажмите левую кнопку мыши и потяните штору к окну. Затем отпустите кнопку.</li>
+        <li>Тяните за боковой квадратик, чтобы изменить ширину. За верхний или нижний на рамке — чтобы изменить высоту.</li>
+        <li>Тяните за угол рамки, чтобы изменить ширину и высоту вместе.</li>
+        <li>Для поворота тяните за отдельный квадратик над рамкой.</li>
+      </ul>
+    </section>
+    <section>
+      <h3>3. Подберите цвет и тень</h3>
+      <p>Нажмите на штору, затем на цвет справа. Для другого оттенка нажмите кружок <strong>«Свой цвет»</strong>.</p>
+      <p><strong>Пипетка.</strong> Хотите шторы в тон дивану? Нажмите «Пипетка», затем нажмите на диван на фотографии.</p>
+      <p>Передвиньте ползунок «Прозрачность» влево, чтобы сквозь ткань было видно окно. Сдвиньте «Тень» вправо, чтобы добавить объём.</p>
+    </section>
+    <section>
+      <h3>4. Подгоните штору под окно</h3>
+      <p><strong>Искажение.</strong> Если окно снято под углом, нажмите на штору, затем на «Искажение» вверху. Перетащите уголки шторы к углам окна и нажмите «Применить».</p>
+      <p><strong>Ластик.</strong> Если штора закрывает кресло, нажмите на штору, затем на «Ластик». Выберите размер ластика вверху. Зажмите левую кнопку мыши и проведите по ткани поверх кресла.</p>
+      <p>Чтобы снова двигать штору, нажмите <strong>«Выбор»</strong> вверху.</p>
+    </section>
+    <section>
+      <h3>5. Добавьте вторую штору</h3>
+      <p>Нажмите на первую портьеру, затем справа на <strong>«Дублировать штору»</strong>. Нажмите «Отзеркалить» и перетащите копию на другую сторону окна.</p>
+      <p>Если тюль закрывает портьеру, нажмите на тюль и выберите «На задний план». Чтобы выдвинуть штору вперёд, нажмите «На передний план».</p>
+      <p>«Удалить штору» убирает только выбранную штору. «Очистить» убирает все шторы и оставляет фото комнаты.</p>
+    </section>
+    <section>
+      <h3>6. Если вы ошиблись</h3>
+      <p>Вверху нажмите <strong>«↩ Отмена»</strong>, чтобы отменить последнее действие. Если отменили лишнее, нажмите <strong>«↪ Вернуть»</strong>.</p>
+    </section>
+    <section>
+      <h3>7. Сохраните работу</h3>
+      <p>Нажмите <strong>«Сохранить результат»</strong>, затем «Скачать на компьютер». Чтобы открыть картинку на телефоне, выберите «Передать клиенту по QR» и наведите камеру телефона на код.</p>
+      <p>Хотите позже изменить шторы? Нажмите <strong>«Сохранить проект»</strong>. В следующий раз нажмите «Открыть проект» и выберите сохранённый файл.</p>
+    </section>
+  </div>
+</dialog>
 
 <!-- QR модалка для загрузки фото с телефона -->
 <div id="qrModal" onclick="if(event.target===this) closeQrModal()">
@@ -855,6 +999,13 @@ let activeSwatch = null;
 let roomLoaded = false;
 
 // Resize canvas to fit container
+const helpDialog = document.getElementById('helpDialog');
+function openHelp() {
+  helpDialog.showModal();
+  document.getElementById('helpText').scrollTop = 0;
+}
+helpDialog.addEventListener('keydown', event => event.stopPropagation());
+
 function resizeCanvas() {
   const wrap = document.getElementById('canvasWrap');
   const w = wrap.clientWidth - 40;
