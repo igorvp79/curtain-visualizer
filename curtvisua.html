@@ -753,7 +753,7 @@
       <div class="palette" id="palette"></div>
       <div class="custom-color-wrap">
         <label>Свой цвет</label>
-        <input type="color" id="customColor" value="#ffffff" oninput="applyColor(this.value)">
+        <input type="color" id="customColor" value="#ffffff" oninput="applyColor(this.value, true)">
         <button id="eyedropperBtn" onclick="pickColorFromScreen()" title="Пипетка — выбрать цвет из фото"
           style="background:none;border:1.5px solid var(--border);border-radius:6px;width:32px;height:32px;cursor:pointer;font-size:16px;display:flex;align-items:center;justify-content:center;transition:border-color 0.2s;"
           onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
@@ -821,6 +821,7 @@
 <input type="file" id="projectInput" accept=".json" onchange="loadProject(event)">
 
 <script src="export.js"></script>
+<script src="editor-history.js"></script>
 <script>
 // =========================================
 // INIT FABRIC CANVAS
@@ -981,7 +982,7 @@ function addCurtainToCanvas(template, catIdx, itemIdx) {
 
   fabric.Image.fromURL(template.src, (img) => {
     // Сохраняем оригинал для повторного перекрашивания
-    img._curtainOriginal = img.getElement().cloneNode();
+    img._curtainOriginal = img.getElement();
 
     // Масштабируем: карнизы по ширине, шторы по высоте
     const isCornice = CATALOG[catIdx]?.name === 'Карниз';
@@ -1014,6 +1015,7 @@ function addCurtainToCanvas(template, catIdx, itemIdx) {
 
     canvas.add(img);
     canvas.setActiveObject(img);
+    saveHistory();
     canvas.renderAll();
     setStatus(`Объект добавлен · Перемещайте и масштабируйте`);
   }, { crossOrigin: 'anonymous' });
@@ -1045,6 +1047,7 @@ function loadBackgroundFromUrl(url) {
     const W = Math.round(img.width * scale);
     const H = Math.round(img.height * scale);
 
+    if (currentTool !== 'select') setTool('select');
     canvas.setWidth(W);
     canvas.setHeight(H);
 
@@ -1062,6 +1065,7 @@ function loadBackgroundFromUrl(url) {
     document.getElementById('zoomControl').style.display = 'flex';
 
     roomLoaded = true;
+    resetHistory();
     document.getElementById('emptyHint').style.display = 'none';
     setStatus('Комната загружена · При необходимости настройте зум фото, затем выберите объект из каталога');
 
@@ -1121,6 +1125,7 @@ function applyShadow(val) {
   document.getElementById('shadowVal').textContent = val + '%';
   const obj = canvas.getActiveObject();
   if (!obj) return;
+  obj._shadowPercent = Number(val);
   if (val == 0) {
     obj.shadow = null;
   } else {
@@ -1136,7 +1141,6 @@ function applyShadow(val) {
     }));
   }
   canvas.renderAll();
-  saveHistory();
 }
 
 // Обновляем ползунок тени при выборе объекта
@@ -1150,8 +1154,8 @@ canvas.on('selection:cleared', () => {
 function updateShadowSlider() {
   const obj = canvas.getActiveObject();
   if (!obj) return;
-  if (obj.shadow && obj.shadow.blur) {
-    const val = Math.round((obj.shadow.blur / 40) * 100);
+  if (obj.shadow) {
+    const val = obj._shadowPercent ?? Math.round((obj.shadow.blur / 40) * 100);
     document.getElementById('shadowSlider').value = val;
     document.getElementById('shadowVal').textContent = val + '%';
   } else {
@@ -1191,6 +1195,8 @@ function loadProject(event) {
   reader.onload = (e) => {
     try {
       const projectData = JSON.parse(e.target.result);
+      if (!Array.isArray(projectData.canvas?.objects)) throw new Error('Invalid project');
+      if (currentTool !== 'select') setTool('select');
       historyPaused = true;
 
       // Восстанавливаем размер canvas
@@ -1206,19 +1212,16 @@ function loadProject(event) {
         document.getElementById('emptyHint').style.display = 'none';
         document.getElementById('zoomControl').style.display = 'flex';
 
-        // Восстанавливаем зум фото
-        if (projectData.bgZoom && projectData.bgZoom != 100) {
-          const bgZoomEl = document.getElementById('bgZoom');
-          if (bgZoomEl) {
-            bgZoomEl.value = projectData.bgZoom;
-            document.getElementById('bgZoomVal').textContent = projectData.bgZoom + '%';
-            applyBgZoom(projectData.bgZoom);
-          }
-        }
-        saveHistory();
+        const zoom = Number(projectData.bgZoom) || 100;
+        document.getElementById('bgZoom').value = zoom;
+        document.getElementById('bgZoomVal').textContent = zoom + '%';
+        bgZoomFactor = zoom / 100;
+        bgBaseScale = (canvas.backgroundImage?.scaleX || 1) / bgZoomFactor;
+        resetHistory();
         setStatus('Проект загружен · Продолжайте работу');
       });
     } catch(err) {
+      historyPaused = false;
       setStatus('Ошибка загрузки проекта — файл повреждён');
     }
   };
@@ -1260,56 +1263,13 @@ function applyBgZoom(val) {
 function resetBgZoom() {
   document.getElementById('bgZoom').value = 100;
   applyBgZoom(100);
+  saveHistory();
 }
 
 // =========================================
 // COLOR TINT
 // =========================================
-function applyTintToImage(fabricImg, color) {
-  // Всегда берём ОРИГИНАЛ — до любых перекрасок
-  const el = fabricImg._curtainOriginal || fabricImg._originalElement || fabricImg.getElement();
-
-  // Клонируем оригинал если ещё не сохранён
-  if (!fabricImg._curtainOriginal) {
-    fabricImg._curtainOriginal = el.cloneNode ? el.cloneNode() : el;
-  }
-
-  const orig = fabricImg._curtainOriginal;
-  const w = orig.naturalWidth || orig.width;
-  const h = orig.naturalHeight || orig.height;
-
-  if (!w || !h) return;
-
-  const offscreen = document.createElement('canvas');
-  offscreen.width = w;
-  offscreen.height = h;
-  const ctx = offscreen.getContext('2d');
-
-  // Рисуем оригинал
-  ctx.drawImage(orig, 0, 0, w, h);
-
-  // Накладываем цвет через multiply только если не белый
-  if (color && color !== '#ffffff' && color !== '#FFFFFF') {
-    ctx.globalCompositeOperation = 'multiply';
-    ctx.fillStyle = color;
-    ctx.fillRect(0, 0, w, h);
-
-    // Восстанавливаем прозрачность оригинала
-    ctx.globalCompositeOperation = 'destination-in';
-    ctx.drawImage(orig, 0, 0, w, h);
-  }
-
-  const result = new Image();
-  result.onload = () => {
-    fabricImg.filters = [];
-    fabricImg.setElement(result);
-    fabricImg.applyFilters();
-    canvas.renderAll();
-  };
-  result.src = offscreen.toDataURL('image/png');
-}
-
-function applyColor(color) {
+function applyColor(color, preview = false) {
   currentColor = color;
   document.getElementById('customColor').value = color;
   const obj = canvas.getActiveObject();
@@ -1317,8 +1277,7 @@ function applyColor(color) {
     obj._curtainColor = color;
     applyTintToImage(obj, color);
     canvas.renderAll();
-    // Сохраняем в историю после применения цвета
-    setTimeout(() => saveHistory(), 100);
+    if (!preview) saveHistory();
   }
 }
 
@@ -1342,6 +1301,9 @@ canvas.on('selection:cleared', () => setStatus('Выбор: кликните н�
 function updatePanelForSelection() {
   const obj = canvas.getActiveObject();
   if (obj) {
+    const color = obj._curtainColor || '#ffffff';
+    document.getElementById('customColor').value = color;
+    paletteEl.querySelectorAll('.swatch').forEach(sw => sw.classList.toggle('active', sw.title === color));
     const pct = Math.round((obj.opacity || 1) * 100);
     document.getElementById('opacitySlider').value = pct;
     document.getElementById('opacityVal').textContent = pct + '%';
@@ -1353,6 +1315,7 @@ function updatePanelForSelection() {
 // TOOLS
 // =========================================
 function setTool(tool) {
+  if (tool === 'perspective' && perspMode) return;
   if (perspMode && tool !== 'perspective') {
     disablePerspective();
   }
@@ -1393,97 +1356,20 @@ function updateEraserSize() {
 // =========================================
 // ИСТОРИЯ / UNDO
 // =========================================
-const history = [];
-const redoHistory = [];
-const MAX_HISTORY = 20;
 let historyPaused = false;
-
-function saveHistory() {
-  if (historyPaused) return;
-  const json = canvas.toJSON(['selectable','evented','cornerColor','cornerSize','transparentCorners','_curtainColor']);
-  history.push(JSON.stringify(json));
-  if (history.length > MAX_HISTORY) history.shift();
-  redoHistory.length = 0;
-  updateUndoRedoBtns();
-}
-
-function undo() {
-  if (history.length < 2) {
-    if (history.length === 1) {
-      redoHistory.push(history.pop());
-      historyPaused = true;
-      canvas.clear();
-      canvas.renderAll();
-      historyPaused = false;
-      updateUndoRedoBtns();
-      setStatus('Отменено');
-    }
-    return;
-  }
-  redoHistory.push(history.pop());
-  const json = JSON.parse(history[history.length - 1]);
-  historyPaused = true;
-  canvas.loadFromJSON(json, () => {
-    canvas.renderAll();
-    historyPaused = false;
-    updateUndoRedoBtns();
-    setStatus('Отменено');
-  });
-}
-
-function redo() {
-  if (redoHistory.length === 0) return;
-  const json = JSON.parse(redoHistory.pop());
-  historyPaused = true;
-  canvas.loadFromJSON(json, () => {
-    canvas.renderAll();
-    historyPaused = false;
-    history.push(JSON.stringify(json));
-    updateUndoRedoBtns();
-    setStatus('Возвращено');
-  });
-}
-
-function updateUndoRedoBtns() {
-  const undoBtn = document.getElementById('btnUndo');
-  const redoBtn = document.getElementById('btnRedo');
-  if (undoBtn) {
-    undoBtn.disabled = history.length === 0;
-    undoBtn.style.opacity = history.length > 0 ? '1' : '0.4';
-  }
-  if (redoBtn) {
-    redoBtn.disabled = redoHistory.length === 0;
-    redoBtn.style.opacity = redoHistory.length > 0 ? '1' : '0.4';
-  }
-}
-
-// Ctrl+Z / Ctrl+Y
-document.addEventListener('keydown', (e) => {
-  if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
-    e.preventDefault();
-    undo();
-  }
-  if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || (e.shiftKey && e.key === 'z'))) {
-    e.preventDefault();
-    redo();
-  }
+const { save: saveHistory, reset: resetHistory, undo, redo } = createEditorHistory(canvas, {
+  restoreZoom: applyBgZoom,
+  notify: setStatus,
 });
 
-// Сохраняем состояние ПЕРЕД действием через object:before события
-// object:added — сохраняем до добавления через перехват add()
-const originalAdd = canvas.add.bind(canvas);
-canvas.add = function(...args) {
-  if (!historyPaused) saveHistory();
-  return originalAdd(...args);
-};
-
-canvas.on('object:modified', saveHistory);
-
-const originalRemove = canvas.remove.bind(canvas);
-canvas.remove = function(...args) {
-  if (!historyPaused) saveHistory();
-  return originalRemove(...args);
-};
+document.addEventListener('keydown', e => {
+  if (!(e.ctrlKey || e.metaKey)) return;
+  const key = e.key.toLowerCase();
+  if (key !== 'z' && key !== 'y') return;
+  e.preventDefault();
+  if (key === 'y' || e.shiftKey) redo();
+  else undo();
+});
 
 // =========================================
 // ЛАСТИК — стирание «на месте», без подмены объекта и без асинхронных гонок
@@ -1491,12 +1377,11 @@ canvas.remove = function(...args) {
 let eraserActive = false;
 let eraserTarget = null;        // объект, который сейчас стираем
 let eraserLockedTarget = null;  // зафиксированный объект (если был выбран до ластика)
-let eraseCanvas = null;         // рабочий холст = текущий элемент объекта
-let eraseCtx = null;
+let stroke = null;
 let isErasing = false;
-let lastErasePt = null;
 
 function enableEraser() {
+  if (eraserActive) return;
   eraserActive = true;
 
   // если объект был выбран до ластика — стираем только его
@@ -1528,10 +1413,6 @@ function disableEraser() {
   eraserActive = false;
   eraserLockedTarget = null;
   eraserTarget = null;
-  eraseCanvas = null;
-  eraseCtx = null;
-  lastErasePt = null;
-
   canvas.selection = true;
   // ВОЗВРАЩАЕМ интерактивность всем объектам
   canvas.forEachObject(o => {
@@ -1573,22 +1454,7 @@ function onEraserStart(e) {
   if (!eraserTarget) return;
 
   isErasing = true;
-  lastErasePt = null;
-
-  // рабочий холст = текущий вид объекта (с цветом и прошлыми стираниями)
-  const el = eraserTarget.getElement();
-  const w = el.naturalWidth || el.width;
-  const h = el.naturalHeight || el.height;
-  eraseCanvas = document.createElement('canvas');
-  eraseCanvas.width = w;
-  eraseCanvas.height = h;
-  eraseCtx = eraseCanvas.getContext('2d');
-  eraseCtx.drawImage(el, 0, 0, w, h);
-
-  // подменяем элемент объекта на наш холст и рисуем прямо в него — синхронно
-  eraserTarget.setElement(eraseCanvas);
-  eraserTarget.dirty = true;
-
+  stroke = startEraseStroke(eraserTarget);
   eraseAt(pt.x, pt.y);
 }
 
@@ -1605,50 +1471,15 @@ function onEraserEnd(e) {
   finalizeErase();
 }
 
-function eraseAt(canvasX, canvasY) {
-  if (!eraserTarget || !eraseCtx) return;
-  const obj = eraserTarget;
-  const w = eraseCanvas.width;
-  const h = eraseCanvas.height;
-
-  // canvas → локальные координаты объекта → пиксели элемента
-  const inv = fabric.util.invertTransform(obj.calcTransformMatrix());
-  const local = fabric.util.transformPoint({ x: canvasX, y: canvasY }, inv);
-  const imgX = (local.x + obj.width / 2)  * (w / obj.width);
-  const imgY = (local.y + obj.height / 2) * (h / obj.height);
-
-  const size = parseInt(document.getElementById('eraserSize').value);
-  const radius = size * (w / (obj.width * obj.scaleX));
-
-  eraseCtx.globalCompositeOperation = 'destination-out';
-  // плавный штрих: линия между прошлой и текущей точкой
-  if (lastErasePt) {
-    eraseCtx.lineCap = 'round';
-    eraseCtx.lineJoin = 'round';
-    eraseCtx.lineWidth = radius * 2;
-    eraseCtx.beginPath();
-    eraseCtx.moveTo(lastErasePt.x, lastErasePt.y);
-    eraseCtx.lineTo(imgX, imgY);
-    eraseCtx.stroke();
-  }
-  eraseCtx.beginPath();
-  eraseCtx.arc(imgX, imgY, radius, 0, Math.PI * 2);
-  eraseCtx.fill();
-  eraseCtx.globalCompositeOperation = 'source-over';
-
-  lastErasePt = { x: imgX, y: imgY };
-  obj.dirty = true;
+function eraseAt(x, y) {
+  stroke.draw(x, y, Number(document.getElementById('eraserSize').value));
   canvas.renderAll();
 }
 
 function finalizeErase() {
-  if (!isErasing) return;
   isErasing = false;
-  lastErasePt = null;
-  // объект уже держит ссылку на свой элемент-холст — ничего пересоздавать не нужно
-  eraseCanvas = null;
-  eraseCtx = null;
-  saveHistory();
+  if (stroke.finish()) saveHistory();
+  stroke = null;
 }
 
 // =========================================
@@ -1657,7 +1488,7 @@ function finalizeErase() {
 let perspectiveMode = false;
 let perspMode = false;
 let perspTarget = null;
-let perspOriginalSrc = null;
+let perspPreview = null;
 let perspOriginalOpacity = 1;
 let perspOriginalColor = '#ffffff';
 let perspCorners = [];        // [{x,y}, ...] — 4 угла в координатах canvas
@@ -1687,78 +1518,13 @@ function enablePerspective() {
 
   perspOriginalOpacity = obj.opacity !== undefined ? obj.opacity : 1;
   perspOriginalColor = obj._curtainColor || '#ffffff';
+  perspPreview = perspectiveSource(obj, obj.getElement());
 
-  // Рендерим объект с flipX/flipY/цветом через временный canvas
-  const tmpCanvas = document.createElement('canvas');
-  tmpCanvas.width = Math.max(1, Math.round(br.width));
-  tmpCanvas.height = Math.max(1, Math.round(br.height));
-
-  obj.clone((cloned) => {
-    // Рендерим через toDataURL самого объекта
-    const scaleX = obj.scaleX || 1;
-    const scaleY = obj.scaleY || 1;
-    const w = Math.max(1, Math.round(obj.width * scaleX));
-    const h = Math.max(1, Math.round(obj.height * scaleY));
-
-    const tmpC = document.createElement('canvas');
-    tmpC.width = w;
-    tmpC.height = h;
-    const tmpCtx = tmpC.getContext('2d');
-
-    // Получаем оригинальный элемент
-    const el = obj._curtainOriginal || obj.getElement();
-
-    // Применяем flipX/flipY
-    tmpCtx.save();
-    if (obj.flipX && obj.flipY) {
-      tmpCtx.translate(w, h);
-      tmpCtx.scale(-1, -1);
-    } else if (obj.flipX) {
-      tmpCtx.translate(w, 0);
-      tmpCtx.scale(-1, 1);
-    } else if (obj.flipY) {
-      tmpCtx.translate(0, h);
-      tmpCtx.scale(1, -1);
-    }
-    tmpCtx.drawImage(el, 0, 0, w, h);
-    tmpCtx.restore();
-
-    // Применяем цвет если не белый
-    if (perspOriginalColor && perspOriginalColor !== '#ffffff') {
-      tmpCtx.globalCompositeOperation = 'multiply';
-      tmpCtx.fillStyle = perspOriginalColor;
-      tmpCtx.fillRect(0, 0, w, h);
-      tmpCtx.globalCompositeOperation = 'destination-in';
-      tmpCtx.drawImage(el, 0, 0, w, h);
-      if (obj.flipX) {
-        const tmp2 = document.createElement('canvas');
-        tmp2.width = w; tmp2.height = h;
-        const ctx2 = tmp2.getContext('2d');
-        ctx2.save();
-        if (obj.flipX) { ctx2.translate(w, 0); ctx2.scale(-1, 1); }
-        ctx2.drawImage(el, 0, 0, w, h);
-        ctx2.restore();
-        ctx2.globalCompositeOperation = 'multiply';
-        ctx2.fillStyle = perspOriginalColor;
-        ctx2.fillRect(0, 0, w, h);
-        ctx2.globalCompositeOperation = 'destination-in';
-        if (obj.flipX) { ctx2.save(); ctx2.translate(w,0); ctx2.scale(-1,1); }
-        ctx2.drawImage(el, 0, 0, w, h);
-        perspOriginalSrc = tmp2.toDataURL('image/png');
-      } else {
-        perspOriginalSrc = tmpC.toDataURL('image/png');
-      }
-    } else {
-      perspOriginalSrc = tmpC.toDataURL('image/png');
-    }
-
-    // Скрываем объект и создаём overlay ТОЛЬКО после готовности src
-    obj.set('opacity', 0);
-    canvas.renderAll();
-    createPerspOverlay();
-    document.getElementById('perspectiveHint').style.display = 'flex';
-    setStatus('Искажение: тяните угловые точки объекта — затем нажмите Применить');
-  });
+  obj.set('opacity', 0);
+  canvas.renderAll();
+  createPerspOverlay();
+  document.getElementById('perspectiveHint').style.display = 'flex';
+  setStatus('Искажение: тяните угловые точки объекта — затем нажмите Применить');
 }
 
 function disablePerspective() {
@@ -1771,7 +1537,7 @@ function disablePerspective() {
     canvas.renderAll();
   }
   perspTarget = null;
-  perspOriginalSrc = null;
+  perspPreview = null;
   perspOriginalOpacity = 1;
   perspCorners = [];
 }
@@ -1811,20 +1577,12 @@ function drawPerspOverlay() {
   const ctx = perspOverlayCtx;
   ctx.clearRect(0, 0, perspOverlay.width, perspOverlay.height);
 
-  // Рисуем деформированную штору
-  if (perspOriginalSrc) {
-    const img = new Image();
-    img.onload = () => {
-      ctx.clearRect(0, 0, perspOverlay.width, perspOverlay.height);
-      ctx.globalAlpha = perspOriginalOpacity;
-      drawWarpedImage(ctx, img, perspCorners);
-      ctx.globalAlpha = 1;
-      drawPerspHandles(ctx);
-    };
-    img.src = perspOriginalSrc;
-  } else {
-    drawPerspHandles(ctx);
+  if (perspPreview) {
+    ctx.globalAlpha = perspOriginalOpacity;
+    drawWarpedImage(ctx, perspPreview, perspCorners);
+    ctx.globalAlpha = 1;
   }
+  drawPerspHandles(ctx);
 }
 
 function drawPerspHandles(ctx) {
@@ -1973,113 +1731,54 @@ function onPerspMouseUp() {
 }
 
 // ---- Применить результат ----
+// Предпросмотр и результат используют одинаковую геометрию без отложенного onload.
+function perspectiveSource(target, source) {
+  const tmp = document.createElement('canvas');
+  tmp.width = Math.max(1, Math.round((source.naturalWidth || source.width) * target.scaleX));
+  tmp.height = Math.max(1, Math.round((source.naturalHeight || source.height) * target.scaleY));
+  const ctx = tmp.getContext('2d');
+  if (target.flipX) { ctx.translate(tmp.width, 0); ctx.scale(-1, 1); }
+  if (target.flipY) { ctx.translate(0, tmp.height); ctx.scale(1, -1); }
+  ctx.drawImage(source, 0, 0, tmp.width, tmp.height);
+  return tmp;
+}
+
 function applyPerspective() {
-  if (!perspTarget || !perspOriginalSrc) return;
+  if (!perspTarget || !perspPreview) return;
+  const target = perspTarget;
+  const xs = perspCorners.map(p => p.x);
+  const ys = perspCorners.map(p => p.y);
+  const left = Math.floor(Math.min(...xs));
+  const top = Math.floor(Math.min(...ys));
+  const corners = perspCorners.map(p => ({ x: p.x - left, y: p.y - top }));
+  const out = document.createElement('canvas');
+  out.width = Math.ceil(Math.max(...xs)) - left;
+  out.height = Math.ceil(Math.max(...ys)) - top;
+  if (!out.width || !out.height) return;
+
+  // Искажаем основу без оттенка, чтобы её можно было снова перекрасить.
+  const source = target._curtainOriginal || target.getElement();
+  const tmp = perspectiveSource(target, source);
+  drawWarpedImage(out.getContext('2d'), tmp, corners);
+
+  const img = new fabric.Image(out, {
+    left, top, opacity: perspOriginalOpacity, shadow: target.shadow,
+    cornerColor: target.cornerColor, cornerStrokeColor: target.cornerStrokeColor,
+    cornerSize: target.cornerSize, transparentCorners: target.transparentCorners,
+  });
+  layerSource(out).color = layerSource(source).color;
+  img._shadowPercent = target._shadowPercent;
+  img._curtainOriginal = out;
+  img._curtainColor = perspOriginalColor;
+  if (perspOriginalColor !== '#ffffff') applyTintToImage(img, perspOriginalColor);
+  const index = canvas.getObjects().indexOf(target);
+  setTool('select');
+  canvas.remove(target);
+  canvas.insertAt(img, index);
+  canvas.setActiveObject(img);
+  canvas.renderAll();
   saveHistory();
-
-  const img = new Image();
-  img.onload = () => {
-    // Вычисляем bounding box деформированной шторы
-    const xs = perspCorners.map(p => p.x);
-    const ys = perspCorners.map(p => p.y);
-    const minX = Math.floor(Math.min(...xs));
-    const minY = Math.floor(Math.min(...ys));
-    const maxX = Math.ceil(Math.max(...xs));
-    const maxY = Math.ceil(Math.max(...ys));
-    const outW = maxX - minX;
-    const outH = maxY - minY;
-
-    // Смещаем углы относительно bounding box
-    const localCorners = perspCorners.map(p => ({ x: p.x - minX, y: p.y - minY }));
-
-    const out = document.createElement('canvas');
-    out.width = outW;
-    out.height = outH;
-    const outCtx = out.getContext('2d');
-    drawWarpedImage(outCtx, img, localCorners);
-
-    const dataUrl = out.toDataURL('image/png');
-
-    // Сохраняем свойства оригинала
-    const savedOpacity = perspTarget.opacity !== undefined ? perspTarget.opacity : 1;
-    const zIndex = canvas.getObjects().indexOf(perspTarget);
-    // Сохраняем текущий цвет из фильтра
-    let savedColor = currentColor;
-    if (perspTarget.filters && perspTarget.filters[0] && perspTarget.filters[0].matrix) {
-      // Извлекаем цвет из ColorMatrix если есть
-      savedColor = currentColor;
-    }
-
-    fabric.Image.fromURL(dataUrl, (newImg) => {
-      newImg.set({
-        left: minX,
-        top: minY,
-        scaleX: 1,
-        scaleY: 1,
-        selectable: true,
-        evented: true,
-        hasControls: true,
-        hasBorders: true,
-        cornerColor: '#000000',
-        cornerStrokeColor: '#000000',
-        cornerSize: 10,
-        transparentCorners: false,
-        opacity: perspOriginalOpacity,
-      });
-
-      // Деформируем оригинальный белый шаблон (без цвета)
-      const origEl = perspTarget._curtainOriginal || perspTarget.getElement();
-      const whiteCanvas = document.createElement('canvas');
-      whiteCanvas.width = outW;
-      whiteCanvas.height = outH;
-      const whiteCtx = whiteCanvas.getContext('2d');
-
-      // Рисуем оригинал с учётом flipX/flipY и масштаба
-      const scX = perspTarget.scaleX || 1;
-      const scY = perspTarget.scaleY || 1;
-      const srcW = (origEl.naturalWidth || origEl.width);
-      const srcH = (origEl.naturalHeight || origEl.height);
-      const renderW = srcW * scX;
-      const renderH = srcH * scY;
-      const tmpOrig = document.createElement('canvas');
-      tmpOrig.width = Math.round(renderW);
-      tmpOrig.height = Math.round(renderH);
-      const tmpOrigCtx = tmpOrig.getContext('2d');
-      tmpOrigCtx.save();
-      if (perspTarget.flipX) { tmpOrigCtx.translate(renderW, 0); tmpOrigCtx.scale(-1, 1); }
-      if (perspTarget.flipY) { tmpOrigCtx.translate(0, renderH); tmpOrigCtx.scale(1, -1); }
-      tmpOrigCtx.drawImage(origEl, 0, 0, renderW, renderH);
-      tmpOrigCtx.restore();
-
-      drawWarpedImage(whiteCtx, tmpOrig, localCorners);
-
-      const whiteEl = new Image();
-      whiteEl.onload = () => {
-        newImg._curtainOriginal = whiteEl;
-        newImg._curtainColor = perspOriginalColor;
-        // Применяем цвет поверх деформированного оригинала
-        if (perspOriginalColor && perspOriginalColor !== '#ffffff') {
-          applyTintToImage(newImg, perspOriginalColor);
-        }
-        canvas.renderAll();
-      };
-      whiteEl.src = whiteCanvas.toDataURL('image/png');
-
-      historyPaused = true;
-      canvas.remove(perspTarget);
-      canvas.add(newImg);
-      // Восстанавливаем позицию в стеке
-      if (zIndex >= 0) canvas.moveTo(newImg, zIndex);
-      canvas.setActiveObject(newImg);
-      historyPaused = false;
-
-      disablePerspective();
-      setTool('select');
-      canvas.renderAll();
-      setStatus('Выбор: искажение применено — можно двигать и масштабировать');
-    });
-  };
-  img.src = perspOriginalSrc;
+  setStatus('Выбор: искажение применено — можно двигать и масштабировать');
 }
 
 // =========================================
@@ -2087,15 +1786,18 @@ function applyPerspective() {
 // =========================================
 function clearAll() {
   if (!confirm('Удалить все шторы с холста?')) return;
+  if (currentTool !== 'select') setTool('select');
+  canvas.discardActiveObject();
+  canvas.remove(...canvas.getObjects());
   saveHistory();
-  canvas.getObjects().slice().forEach(obj => canvas.remove(obj));
   canvas.renderAll();
   setStatus('Холст очищен');
 }
 
 function deleteSelected() {
+  if (perspMode) setTool('select');
   const obj = canvas.getActiveObject();
-  if (obj) { canvas.remove(obj); canvas.renderAll(); setStatus('Штора удалена'); }
+  if (obj) { canvas.remove(obj); saveHistory(); canvas.renderAll(); setStatus('Штора удалена'); }
 }
 
 function flipCurtain() {
@@ -2110,21 +1812,28 @@ function duplicateSelected() {
   const obj = canvas.getActiveObject();
   if (!obj) return;
   obj.clone((cloned) => {
+    if (!canvas.contains(obj)) return;
+    cloned._shadowPercent = obj._shadowPercent;
+    if (obj.type === 'image') {
+      cloned._curtainOriginal = obj._curtainOriginal || obj.getElement();
+      cloned._curtainColor = obj._curtainColor;
+    }
     cloned.set({ left: obj.left + 20, top: obj.top + 20 });
     canvas.add(cloned);
     canvas.setActiveObject(cloned);
+    saveHistory();
     canvas.renderAll();
   });
 }
 
 function bringForward() {
   const obj = canvas.getActiveObject();
-  if (obj) { canvas.bringForward(obj); canvas.renderAll(); }
+  if (obj) { canvas.bringForward(obj); saveHistory(); canvas.renderAll(); }
 }
 
 function sendBackward() {
   const obj = canvas.getActiveObject();
-  if (obj) { canvas.sendBackwards(obj); canvas.renderAll(); }
+  if (obj) { canvas.sendBackwards(obj); saveHistory(); canvas.renderAll(); }
 }
 
 // Keyboard delete
