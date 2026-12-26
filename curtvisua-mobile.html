@@ -721,6 +721,7 @@
 <input type="file" id="cameraInput" accept="image/*" capture="environment" onchange="loadRoom(event)">
 <input type="file" id="projectInput" accept=".json,application/json" onchange="loadProject(event)">
 
+<script src="export.js"></script>
 <script>
 // =========================================
 // АДРЕС СЕРВЕРА (для тихого сбора работ на почту владельцу)
@@ -1153,7 +1154,6 @@ function choosePhotoSource(kind) {
 // =========================================
 // LOAD ROOM BACKGROUND
 // =========================================
-let originalRoomSize = null; // { width, height } — исходные размеры фото для качественного экспорта
 
 function loadRoom(event) {
   const file = event.target.files[0];
@@ -1169,9 +1169,6 @@ function loadRoom(event) {
       const scale = Math.min(scaleW, scaleH, 1);
       const W = Math.round(img.width * scale);
       const H = Math.round(img.height * scale);
-
-      // Запоминаем исходный размер для качественного экспорта
-      originalRoomSize = { width: img.width, height: img.height };
 
       canvas.setWidth(W);
       canvas.setHeight(H);
@@ -2110,21 +2107,8 @@ function sendBackward() {
 }
 
 // =========================================
-// SAVE IMAGE — ужатый JPEG (безопасно для iPhone) + сохранение под iOS/Android
+// SAVE IMAGE — JPEG для iOS/Android
 // =========================================
-const MAX_SAVE_SIDE = 2000; // ограничение по большей стороне — хватает для просмотра и печати
-
-// Готовит итоговую картинку холста как JPEG dataURL, ужатую до MAX_SAVE_SIDE.
-// Возвращает { dataURL, blob }.
-function buildResultImage() {
-  const cw = canvas.getWidth();
-  const ch = canvas.getHeight();
-  // множитель, чтобы большая сторона стала не больше MAX_SAVE_SIDE (но не увеличиваем сверх 1)
-  let mult = MAX_SAVE_SIDE / Math.max(cw, ch);
-  if (mult > 1) mult = 1;
-  const dataURL = canvas.toDataURL({ format: 'jpeg', quality: 0.9, multiplier: mult });
-  return dataURL;
-}
 
 // Определяем iOS (iPhone/iPad), в т.ч. Яндекс/Chrome на iOS — там всё под капотом Safari
 function isIOS() {
@@ -2138,7 +2122,7 @@ function saveImage() {
 
   let dataURL;
   try {
-    dataURL = buildResultImage();
+    dataURL = resultJpeg(canvas);
   } catch (e) {
     showToast('Не удалось подготовить изображение');
     return;

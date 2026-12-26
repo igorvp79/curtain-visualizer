@@ -820,6 +820,7 @@
 <input type="file" id="fileInput" accept="image/*" onchange="loadRoom(event)">
 <input type="file" id="projectInput" accept=".json" onchange="loadProject(event)">
 
+<script src="export.js"></script>
 <script>
 // =========================================
 // INIT FABRIC CANVAS
@@ -2137,20 +2138,28 @@ document.addEventListener('keydown', (e) => {
 // SAVE
 // =========================================
 function saveImage() {
-  const dataURL = canvas.toDataURL({
-    format: 'png',
-    multiplier: 1 / canvas.getZoom(),
-  });
-  const a = document.createElement('a');
-  a.href = dataURL;
-  a.download = 'belaya-reka-vizualizatsiya.png';
-  a.click();
-  setStatus('Изображение сохранено');
+  if (!canvas.backgroundImage) { setStatus('Сначала загрузите фото комнаты'); return; }
+  try {
+    const output = renderResult(canvas);
+    output.toBlob(blob => {
+      if (!blob) { setStatus('Не удалось сохранить изображение'); return; }
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'belaya-reka-vizualizatsiya.png';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      setStatus('Изображение сохранено');
+    }, 'image/png');
+    output.width = output.height = 0;
+  } catch (_) {
+    setStatus('Не удалось подготовить изображение');
+    return;
+  }
 
   // Тихо шлём владельцу отдельную СЖАТУЮ (JPEG) копию для обратной связи.
   // Пользователь при этом скачивает полноразмерный PNG выше — это не трогаем.
   try {
-    const emailUrl = canvas.toDataURL({ format: 'jpeg', quality: 0.85, multiplier: 1 });
+    const emailUrl = resultJpeg(canvas, 0.85);
     sendWorkToOwner(emailUrl, 'result');
   } catch (_) {
     // если снять копию не удалось — просто ничего не шлём, скачивание уже прошло
@@ -2324,12 +2333,7 @@ async function openShareModal() {
   // 1) Снимаем canvas в data URL (JPEG, качество 0.92)
   let dataUrl;
   try {
-    // Снимаем с реальным multiplier 1 — берём фактический размер canvas
-    dataUrl = canvas.toDataURL({
-      format: 'jpeg',
-      quality: 0.92,
-      multiplier: 1,
-    });
+    dataUrl = resultJpeg(canvas, 0.92);
   } catch (err) {
     status.className = 'qr-status error';
     status.textContent = 'Не удалось подготовить изображение';
