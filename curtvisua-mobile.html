@@ -80,7 +80,7 @@
   }
   .logo-m span { color: var(--text); font-weight: 300; }
   /* На узких экранах прячем лого чтобы кнопки влезли */
-  @media (max-width: 424px) { .logo-m { display: none; } }
+  @media (max-width: 479px) { .logo-m { display: none; } }
 
   .icon-btn {
     width: 38px;
@@ -118,8 +118,20 @@
     cursor: pointer;
   }
   .catalog-btn:active { background: #7a5f4f; }
-  @media (max-width: 340px) {
+  .icon-btn.help-btn {
+    font: bold 26px/1 Arial, sans-serif;
+    color: #765645;
+    border: 2px solid var(--accent);
+    border-radius: 50%;
+  }
+  .topbar-left { gap: 6px; }
+  @media (max-width: 379px) {
     .catalog-btn { width: 86px; }
+  }
+  @media (max-width: 349px) {
+    .topbar { padding-inline: 5px; }
+    .topbar .icon-btn { width: 34px; }
+    .topbar .help-btn { height: 34px; }
   }
   @media (prefers-reduced-motion: no-preference) {
     .catalog-btn.suggest { animation: catalogPulse 1.8s ease-in-out infinite; }
@@ -424,18 +436,22 @@
 
   .custom-color-wrap {
     margin-top: 10px;
-    display: flex;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    justify-items: center;
     align-items: center;
-    gap: 8px;
+    font: 500 12px 'Jost', sans-serif;
+    color: var(--text);
   }
-  .custom-color-wrap label {
-    font-size: 11px;
-    color: var(--muted);
-    flex: 1;
+  .custom-color-wrap label, #eyedropperBtn {
+    display: grid;
+    justify-items: center;
+    gap: 4px;
+    cursor: pointer;
   }
   input[type="color"] {
-    width: 36px;
-    height: 36px;
+    width: 40px;
+    height: 40px;
     border: 1.5px solid var(--border);
     border-radius: 50%;
     padding: 2px;
@@ -444,20 +460,19 @@
   }
   #eyedropperBtn {
     background: none;
-    border: 1.5px solid var(--border);
-    border-radius: 8px;
-    width: 36px;
-    height: 36px;
-    cursor: pointer;
-    font-size: 16px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    border: 0;
+    color: inherit;
+    font: inherit;
   }
-  #eyedropperBtn.active {
-    border-color: var(--accent);
-    background: rgba(139,111,94,0.12);
+  #eyedropperBtn svg {
+    background: var(--bg);
+    color: #765645;
+    border-radius: 10px;
+    padding: 6px;
   }
+  #eyedropperBtn.active svg { background: var(--accent); color: white; }
+  #customColor::-webkit-color-swatch-wrapper { padding: 0; }
+  #customColor::-webkit-color-swatch { border: none; border-radius: 50%; }
 
   /* Opacity */
   .opacity-row {
@@ -536,6 +551,36 @@
   #projectMenu button + button { margin-top: 6px; }
   #projectMenu button:first-child { background: var(--accent); color: white; }
   #projectMenu button:last-child { background: transparent; color: var(--accent); }
+  #helpDialog {
+    margin: auto;
+    width: min(92vw, 440px);
+    max-height: 85vh;
+    max-height: 85dvh;
+    border: 0;
+    border-radius: 16px;
+    color: var(--text);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    font-size: 15px;
+    line-height: 1.4;
+  }
+  #helpDialog::backdrop { background: rgba(44,36,22,.55); }
+  #helpDialog header {
+    position: sticky;
+    top: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 10px 8px 18px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+  }
+  #helpDialog h2 { font-size: 19px; font-weight: 500; }
+  #helpDialog section { padding: 12px 18px; border-bottom: 1px solid var(--border); }
+  #helpDialog h3 { font-size: 16px; font-weight: 500; color: #765645; }
+  #helpDialog p { margin-top: 6px; }
+  #helpDialog strong { font-weight: 600; }
 
   /* Toast notification (для коротких сообщений) */
   .toast {
@@ -580,7 +625,7 @@
     <button onclick="document.getElementById('welcomeOverlay').style.display='none'" aria-label="Закрыть"
       style="position:absolute;top:10px;right:12px;background:none;border:none;font-size:28px;line-height:1;color:#9e8e7e;cursor:pointer;padding:6px 10px;">×</button>
     <div style="font-family:'Cormorant Garamond',serif;font-size:23px;color:#8b6f5e;margin-bottom:4px;padding-right:30px;">Как нарисовать шторы на своём окне</div>
-    <div style="font-size:13.5px;color:#9e8e7e;margin-bottom:20px;line-height:1.4;">Всего 4 шага. Шторы расставляете вы сами — это не автоматика.</div>
+    <div style="font-size:13.5px;color:#765645;margin-bottom:20px;line-height:1.4;">Всего 4 шага. Подсказки по инструментам можно открыть кнопкой «?» вверху.</div>
 
     <div style="display:flex;gap:12px;margin-bottom:16px;">
       <div style="font-size:24px;flex-shrink:0;">📷</div>
@@ -625,6 +670,7 @@
   <div class="topbar">
     <div class="topbar-left">
       <button class="catalog-btn" id="catalogBtn" onclick="openDrawer()">Выбрать шторы</button>
+      <button class="icon-btn help-btn" aria-label="Как пользоваться визуализатором" aria-haspopup="dialog" onclick="openHelp()">?</button>
       <div class="logo-m">Белая Река</div>
     </div>
     <div class="topbar-right">
@@ -722,9 +768,14 @@
       <div class="section-label">Цвет шторы</div>
       <div class="palette" id="palette"></div>
       <div class="custom-color-wrap">
-        <label>Свой цвет</label>
-        <input type="color" id="customColor" value="#ffffff" oninput="applyColor(this.value)">
-        <button id="eyedropperBtn" aria-label="Взять цвет с фото" onclick="toggleEyedropper()" title="Взять цвет с фото">🩸</button>
+        <button id="eyedropperBtn" aria-label="Пипетка — взять цвет с фото" onclick="toggleEyedropper()">
+          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M14 6l3-3a2.83 2.83 0 0 1 4 4l-3 3-4-4Z" fill="currentColor"/>
+            <path d="M12 5l7 7M13 7 4 16v2l-2 3 1 1 3-2h2l9-9M8 13h6"/>
+          </svg>
+          Пипетка
+        </button>
+        <label><input type="color" id="customColor" value="#ffffff" oninput="applyColor(this.value)">Свой цвет</label>
       </div>
     </div>
 
@@ -746,6 +797,40 @@
 
   </div>
 </aside>
+
+<dialog id="helpDialog" aria-labelledby="helpTitle">
+  <header>
+    <h2 id="helpTitle">Как примерить шторы</h2>
+    <button class="icon-btn" onclick="this.closest('dialog').close()" aria-label="Закрыть справку">✕</button>
+  </header>
+  <section>
+    <h3>1. Добавьте фото и шторы</h3>
+    <p>Нажмите 📷, сделайте снимок или откройте фото из галереи. Нажмите «Выбрать шторы» и коснитесь модели.</p>
+    <p><strong>Выбор.</strong> Коснитесь шторы. Одним пальцем перемещайте её, двумя меняйте размер и поворачивайте.</p>
+  </section>
+  <section>
+    <h3>2. Подберите цвет</h3>
+    <p>Выделите штору и откройте <strong>«Настройки»</strong> справа. Выберите оттенок на палитре или нажмите кружок «Свой цвет».</p>
+    <p><strong>Пипетка.</strong> Нажмите на неё, затем коснитесь дивана или другого предмета на фото. Штора примет его оттенок.</p>
+    <p>Сдвиньте «Прозрачность» влево, чтобы стало видно окно. Добавьте тень для объёма.</p>
+  </section>
+  <section>
+    <h3>3. Подгоните штору под окно</h3>
+    <p><strong>Искажение.</strong> Если окно снято под углом, выделите штору и нажмите «Искажение». Совместите углы рамки с углами окна и нажмите «Применить».</p>
+    <p><strong>Ластик.</strong> Выделите штору, нажмите «Ластик» и задайте размер кисти. Сотрите ткань там, где она закрывает мебель. Затем вернитесь в «Выбор».</p>
+  </section>
+  <section>
+    <h3>Действия с выбранной шторой</h3>
+    <p>Для второй портьеры нажмите «Копия», затем «Отразить» и перетащите копию на другую сторону окна.</p>
+    <p>«Вперёд» и «Назад» меняют порядок слоёв. «Удалить» убирает выделенную штору. Крестик в верхней панели убирает все шторы после подтверждения.</p>
+    <p>↩ отменяет последнее действие, ↪ повторяет его.</p>
+  </section>
+  <section>
+    <h3>4. Сохраните работу</h3>
+    <p>Нажмите 💾 и выберите «Скачать фотографию». На iPhone зажмите картинку и сохраните её в Фото.</p>
+    <p>Для дальнейшего редактирования выберите «Сохранить проект». Позже нажмите 💾 → «Открыть проект» и выберите сохранённый файл.</p>
+  </section>
+</dialog>
 
 <dialog id="projectMenu" aria-label="Фото и проект">
   <button onclick="this.parentElement.close(); saveImage()">Скачать фотографию</button>
@@ -1029,6 +1114,12 @@ const catalogBtn = document.getElementById('catalogBtn');
 const settingsBtn = document.getElementById('settingsBtn');
 const settingsPanel = document.getElementById('settingsPanel');
 const selectionActions = document.getElementById('selectionActions');
+
+function openHelp() {
+  const help = document.getElementById('helpDialog');
+  help.showModal();
+  help.scrollTop = 0;
+}
 
 function openProjectMenu() {
   document.getElementById('projectMenu').showModal();
